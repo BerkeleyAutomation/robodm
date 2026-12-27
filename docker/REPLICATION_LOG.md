@@ -146,6 +146,10 @@ what the current code stores, and `docker/suggested_fixes.patch`. The criteria a
 
 The lossless check gives the same result: 0 of 38236 and 0 of 1764 frames are exact, so the demo ends with `RESULT: FAIL`.
 
+Default command, from a fresh clone of this branch (one cable shard, 20 episodes, 11 minutes with 2 workers): AV1 0.265 GiB (+1.8 %), FFV1 1.604 GiB (-3.9 %), HDF5 7.141 GiB
+(-3.2 %), lossless not met, `RESULT: FAIL`; the exit code is 0. `docker/suggested_fixes.patch` applies with `git apply` inside the image. After this run only the
+print of an empty size in `docker/check.py` was changed; the image was built again and the AV1 row of the current code repeated.
+
 **FFV1 in RGB, with the paper's code.** With `stream.pix_fmt = "bgr0"` for the FFV1 streams (`docker/check.py`, `store_ffv1_as_rgb`) all
 38236 and 1764 frames are exact. The size grows from 1.61 to 3.26 GiB (cable) and from 2.73 to 3.74 GiB (door), for the full train split.
 

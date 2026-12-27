@@ -1,6 +1,6 @@
 # Robo-DM (ICRA 2025): sizes of Open X-Embodiment episodes in the Robo-DM container.
 #   docker build -t robodm:demo .
-#   docker run --rm --init robodm:demo          (one 65 MB shard; about 7 min, AV1 is slow)
+#   docker run --rm --init robodm:demo          (one 65 MB shard; about 11 min, AV1 is slow)
 #   docker run --rm --init -v <data>:/work -e DATASET=nyu_door_opening_surprising_effectiveness \
 #          -e STEP=8 -e AV1_STEP=8 robodm:demo
 #     STEP: download every n-th of the 64 train shards; AV1_STEP: AV1 on every n-th of those;

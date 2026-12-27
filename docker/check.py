@@ -289,7 +289,7 @@ def cmd_head(work, name, *codecs):
                     psnr.append(10 * np.log10(255**2 / mse) if mse else 99.0)
         quality = f"PSNR mean {np.mean(psnr):.2f} dB" if psnr else "no frames"
         print(f"[current code] {name} video_codec={codec!r}: stored as {sorted(stored)}, {size / 1e6:.2f} MB, "
-              f"RLDS/size {rlds / max(size, 1):.2f}x, frames loaded {loaded} of {frames}, bit-exact {exact}, "
+              f"RLDS/size {f'{rlds / size:.2f}x' if size else '-'}, frames loaded {loaded} of {frames}, bit-exact {exact}, "
               f"{quality}, episodes with an exception {len(errors)} {sorted(set(errors))}", flush=True)
 
 
