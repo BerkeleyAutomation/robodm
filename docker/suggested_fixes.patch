@@ -1,0 +1,132 @@
+diff --git a/robodm/backend/base.py b/robodm/backend/base.py
+index 01cd087..9972652 100644
+--- a/robodm/backend/base.py
++++ b/robodm/backend/base.py
+@@ -40,6 +40,7 @@ class PacketInfo:
+     stream_index: int
+     time_base: tuple[int, int]
+     is_keyframe: bool = False
++    packet: Any = None  # encoder packet; keeps the AV1 header (side data)
+ 
+ 
+ @dataclass
+diff --git a/robodm/backend/codec_config.py b/robodm/backend/codec_config.py
+index 83d08d7..ecc9f80 100644
+--- a/robodm/backend/codec_config.py
++++ b/robodm/backend/codec_config.py
+@@ -73,10 +73,10 @@ class CodecConfig:
+                 return False
+ 
+         # Test if the codec actually supports this resolution
+-        # For FFV1, test with rgb24 instead of yuv420p
++        # For FFV1, test with bgr0 (8-bit RGB) instead of yuv420p
+         if codec_name == "ffv1":
+             return CodecConfig.is_codec_config_supported(
+-                width, height, "rgb24", codec_name)
++                width, height, "bgr0", codec_name)
+         else:
+             return CodecConfig.is_codec_config_supported(
+                 width, height, "yuv420p", codec_name)
+@@ -311,6 +311,10 @@ class CodecConfig:
+                         f"User-specified codec {self.codec} doesn't support shape {data_shape}, falling back to auto-selection"
+                     )
+ 
++            # A raw codec is lossless for images too
++            if self.codec != "auto" and self.is_raw_data_codec(self.codec):
++                return self.codec
++
+             # Auto-selection for RGB images only
+             codec_preferences = [
+                 "libx265",
+@@ -425,8 +429,8 @@ class CodecConfig:
+             if codec == "ffv1":
+                 data_shape = feature_type.shape
+                 if data_shape is not None and len(data_shape) == 3:
+-                    if data_shape[2] == 3:  # RGB
+-                        return "rgb24"
++                    if data_shape[2] == 3:  # RGB; FFmpeg has no rgb24 for FFV1
++                        return "bgr0"
+                     elif data_shape[2] == 4:  # RGBA
+                         return "rgba"
+                 # Fallback to rgb24 for any other FFV1 case
+diff --git a/robodm/backend/pyav_backend.py b/robodm/backend/pyav_backend.py
+index e1dfadc..bf33b57 100644
+--- a/robodm/backend/pyav_backend.py
++++ b/robodm/backend/pyav_backend.py
+@@ -179,6 +179,7 @@ class PyAVBackend(ContainerBackend):
+                             ),
+                             is_keyframe=(bool(pkt.is_keyframe) if hasattr(
+                                 pkt, "is_keyframe") else False),
++                            packet=pkt,
+                         ))
+                 return packets
+ 
+@@ -285,6 +286,7 @@ class PyAVBackend(ContainerBackend):
+                         ),
+                         is_keyframe=(bool(pkt.is_keyframe) if hasattr(
+                             pkt, "is_keyframe") else False),
++                        packet=pkt,
+                     ))
+         except av.error.EOFError:
+             # Expected when encoder is fully flushed
+@@ -302,10 +304,12 @@ class PyAVBackend(ContainerBackend):
+             raise ValueError(
+                 f"No stream with index {packet_info.stream_index}")
+ 
+-        pkt = av.Packet(packet_info.data)
+-        pkt.pts = packet_info.pts
+-        pkt.dts = packet_info.dts
+-        pkt.time_base = Fraction(*packet_info.time_base)
++        pkt = packet_info.packet
++        if pkt is None:
++            pkt = av.Packet(packet_info.data)
++            pkt.pts = packet_info.pts
++            pkt.dts = packet_info.dts
++            pkt.time_base = Fraction(*packet_info.time_base)
+         pkt.stream = self._idx_to_stream[packet_info.stream_index]
+ 
+         self.container.mux(pkt)  # type: ignore[attr-defined]
+diff --git a/robodm/loader/rlds.py b/robodm/loader/rlds.py
+index 31d8f8a..aa1e100 100644
+--- a/robodm/loader/rlds.py
++++ b/robodm/loader/rlds.py
+@@ -70,10 +70,10 @@ class RLDSLoader(BaseLoader):
+         return trajectory
+ 
+     def __next__(self):
+-        data = [self._convert_traj_to_numpy(next(self.iterator))]
+-        self.index += 1
+         if self.index >= self.length:
+             raise StopIteration
++        data = [self._convert_traj_to_numpy(next(self.iterator))]
++        self.index += 1
+         return data
+ 
+     def __getitem__(self, idx):
+diff --git a/tests/test_shape_codec_logic.py b/tests/test_shape_codec_logic.py
+index 31610e4..899a6b1 100644
+--- a/tests/test_shape_codec_logic.py
++++ b/tests/test_shape_codec_logic.py
+@@ -64,8 +64,8 @@ class TestShapeBasedCodecSelection:
+         rgb_odd = FeatureType(dtype="uint8", shape=(127, 129, 3))
+         codec = config.get_codec_for_feature(rgb_odd)
+         assert (
+-            codec == "rawvideo"
+-        ), f"Incompatible RGB should fall back to rawvideo, got {codec}"
++            codec == "ffv1"
++        ), f"Incompatible RGB should fall back to ffv1, got {codec}"
+ 
+ 
+ class TestCodecCompatibilityValidation:
+@@ -185,9 +185,9 @@ class TestPixelFormatSelection:
+                 result == "yuv420p"
+             ), f"RGB data with {codec} should get yuv420p, got {result}"
+ 
+-        # FFV1 uses rgb24 to avoid YUV conversion issues
++        # FFV1 uses bgr0 (8-bit RGB) to avoid YUV conversion issues
+         result = config.get_pixel_format("ffv1", rgb_type)
+-        assert result == "rgb24", f"RGB data with ffv1 should get rgb24, got {result}"
++        assert result == "bgr0", f"RGB data with ffv1 should get bgr0, got {result}"
+ 
+     def test_non_rgb_pixel_format_selection(self):
+         """Test pixel format selection for non-RGB data."""
