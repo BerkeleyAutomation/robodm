@@ -1,3 +1,5 @@
+> **⚠️ This repository is no longer maintained.** It is archived and read-only. The code remains available for reference, but there will be no further updates, bug fixes, or support.
+
 # 🦊 Robo-DM
 
 **An Efficient and Scalable Data Collection and Management Framework For Robotics Learning**
